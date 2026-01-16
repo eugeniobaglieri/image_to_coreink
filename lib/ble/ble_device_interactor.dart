@@ -1,101 +1,95 @@
 import 'dart:async';
+import 'dart:typed_data';
 
-import 'package:flutter_reactive_ble/flutter_reactive_ble.dart';
+import 'package:quick_blue/quick_blue.dart';
 
 class BleDeviceInteractor {
-  BleDeviceInteractor({
-    required Future<List<Service>> Function(String deviceId) bleDiscoverServices,
-    required Future<List<int>> Function(QualifiedCharacteristic characteristic) readCharacteristic,
-    required Future<void> Function(QualifiedCharacteristic characteristic,
-            {required List<int> value})
-        writeWithResponse,
-    required Future<void> Function(QualifiedCharacteristic characteristic,
-            {required List<int> value})
-        writeWithOutResponse,
-    required void Function(String message) logMessage,
-    required Stream<List<int>> Function(QualifiedCharacteristic characteristic)
-        subscribeToCharacteristic,
-  })  : _bleDiscoverServices = bleDiscoverServices,
-        _readCharacteristic = readCharacteristic,
-        _writeWithResponse = writeWithResponse,
-        _writeWithoutResponse = writeWithOutResponse,
-        _subScribeToCharacteristic = subscribeToCharacteristic,
-        _logMessage = logMessage;
-
-  final Future<List<Service>> Function(String deviceId) _bleDiscoverServices;
-
-  final Future<List<int>> Function(QualifiedCharacteristic characteristic) _readCharacteristic;
-
-  final Future<void> Function(QualifiedCharacteristic characteristic, {required List<int> value})
-      _writeWithResponse;
-
-  final Future<void> Function(QualifiedCharacteristic characteristic, {required List<int> value})
-      _writeWithoutResponse;
-
-  final Stream<List<int>> Function(QualifiedCharacteristic characteristic)
-      _subScribeToCharacteristic;
-
-  final void Function(String message) _logMessage;
-
-  Future<List<Service>> discoverServices(String deviceId) async {
-    try {
-      _logMessage('Start discovering services for: $deviceId');
-      final result = await _bleDiscoverServices(deviceId);
-      _logMessage('Discovering services finished');
-      return result;
-    } on Exception catch (e) {
-      _logMessage('Error occured when discovering services: $e');
-      rethrow;
-    }
+  BleDeviceInteractor() {
+    QuickBlue.setServiceHandler(_serviceHandler);
+    QuickBlue.setValueHandler(_valueChangeHandler);
   }
 
-  Future<List<int>> readCharacteristic(QualifiedCharacteristic characteristic) async {
-    try {
-      final result = await _readCharacteristic(characteristic);
+  final StreamController<BleDeviceInteractorState> _stateController = StreamController.broadcast();
 
-      _logMessage('Read ${characteristic.characteristicId}: value = $result');
-      return result;
-    } on Exception catch (e, s) {
-      _logMessage(
-        'Error occured when reading ${characteristic.characteristicId} : $e',
-      );
-      // ignore: avoid_print
-      print(s);
-      rethrow;
-    }
+  Stream<BleDeviceInteractorState> get state => _stateController.stream.asBroadcastStream();
+
+  void discoverServices(String deviceId) {
+    QuickBlue.discoverServices(deviceId);
   }
 
-  Future<void> writeCharacterisiticWithResponse(
-      QualifiedCharacteristic characteristic, List<int> value) async {
-    try {
-      _logMessage('Write with response value : $value to ${characteristic.characteristicId}');
-      await _writeWithResponse(characteristic, value: value);
-    } on Exception catch (e, s) {
-      _logMessage(
-        'Error occured when writing ${characteristic.characteristicId} : $e',
-      );
-      // ignore: avoid_print
-      print(s);
-      rethrow;
-    }
+  Future<void> subscribeTo({
+    required String deviceId,
+    required String serviceId,
+    required String characteristicId,
+  }) {
+    return QuickBlue.setNotifiable(
+      deviceId,
+      serviceId,
+      characteristicId,
+      BleInputProperty.notification,
+    );
   }
 
-  Future<void> writeCharacterisiticWithoutResponse(
-      QualifiedCharacteristic characteristic, List<int> value) async {
-    try {
-      await _writeWithoutResponse(characteristic, value: value);
-      _logMessage('Write without response value: $value to ${characteristic.characteristicId}');
-    } on Exception catch (e, s) {
-      _logMessage(
-        'Error occured when writing ${characteristic.characteristicId} : $e',
-      );
-      print(s);
-      rethrow;
-    }
+  Future<void> writeValue(
+    Uint8List value, {
+    required String deviceId,
+    required String serviceId,
+    required String characteristicId,
+    bool withResponse = true,
+  }) {
+    return QuickBlue.writeValue(
+      deviceId,
+      serviceId,
+      characteristicId,
+      value,
+      (withResponse) ? BleOutputProperty.withResponse : BleOutputProperty.withoutResponse,
+    );
   }
 
-  Stream<List<int>> subScribeToCharacteristic(QualifiedCharacteristic characteristic) {
-    _logMessage('Subscribing to: ${characteristic.characteristicId} ');
-    return _subScribeToCharacteristic(characteristic);
+  void dispose() {
+    QuickBlue.setServiceHandler(null);
+    QuickBlue.setValueHandler(null);
+    _stateController.close();
   }
+
+  void _serviceHandler(String deviceId, String serviceId) {
+    var state = BleDeviceInteractorDiscoverService(deviceId: deviceId, serviceId: serviceId);
+    _pushState(state);
+  }
+
+  void _valueChangeHandler(String deviceId, String characteristicId, Uint8List value) {
+    var state = BleDeviceInteractorNotifyValue(
+        deviceId: deviceId, characteristicId: characteristicId, value: value);
+    _pushState(state);
+  }
+
+  void _pushState(BleDeviceInteractorState state) {
+    _stateController.add(state);
+  }
+}
+
+abstract class BleDeviceInteractorState {}
+
+class BleDeviceInteractorNotReaady extends BleDeviceInteractorState {}
+
+class BleDeviceInteractorDiscoverService extends BleDeviceInteractorState {
+  BleDeviceInteractorDiscoverService({
+    required this.deviceId,
+    required this.serviceId,
+  });
+
+  final String deviceId;
+  final String serviceId;
+}
+
+class BleDeviceInteractorNotifyValue extends BleDeviceInteractorState {
+  BleDeviceInteractorNotifyValue({
+    required this.deviceId,
+    required this.characteristicId,
+    required this.value,
+  });
+
+  final String characteristicId;
+  final String deviceId;
+  final Uint8List value;
 }

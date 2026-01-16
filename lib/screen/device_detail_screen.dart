@@ -2,19 +2,15 @@ import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
-import 'package:flutter_reactive_ble/flutter_reactive_ble.dart';
-import 'package:provider/provider.dart';
-
 import 'package:image_to_coreink/ble/ble.dart';
+import 'package:provider/provider.dart';
+import 'package:quick_blue/quick_blue.dart';
 
 class DeviceDetailScreen extends StatelessWidget {
-  const DeviceDetailScreen({
-    Key? key,
-    required this.device,
-    required this.data,
-  }) : super(key: key);
+  const DeviceDetailScreen({Key? key, required this.device, required this.data})
+    : super(key: key);
 
-  final DiscoveredDevice device;
+  final BlueScanResult device;
   final Uint8List data;
 
   @override
@@ -40,7 +36,7 @@ class _DeviceDetail extends StatefulWidget {
 
   final BleDeviceConnector connector;
   final BleDeviceInteractor interactor;
-  final DiscoveredDevice device;
+  final BlueScanResult device;
   final Uint8List data;
 
   @override
@@ -48,18 +44,43 @@ class _DeviceDetail extends StatefulWidget {
 }
 
 class _DeviceDetailState extends State<_DeviceDetail> {
-  StreamSubscription<ConnectionStateUpdate>? _connectionSubscription;
+  bool subscribed = false;
 
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((timeStamp) {
-      _connect();
+  StreamSubscription<BleDeviceConnectorState>? _connectionSubscription;
+
+  StreamSubscription<BleDeviceInteractorState>? _interactionSubscription;
+
+  void _connect() {
+    _connectionSubscription = widget.connector.connectionState.listen((state) {
+      if (!state.connected) return;
+      widget.interactor.discoverServices(state.deviceId);
     });
+    _interactionSubscription = widget.interactor.state.listen((state) {
+      if (state is BleDeviceInteractorDiscoverService) {
+        if (subscribed) return;
+        subscribed = true;
+        widget.interactor.writeValue(
+          widget.data,
+          deviceId: state.deviceId,
+          serviceId: '999a',
+          characteristicId: '1a2b',
+        );
+      }
+    });
+    widget.connector.connect(widget.device.deviceId);
+  }
+
+  void _disconnect() {
+    _interactionSubscription?.cancel();
+    _interactionSubscription = null;
+    _connectionSubscription?.cancel();
+    _connectionSubscription = null;
+    widget.connector.disconnect(widget.device.deviceId);
   }
 
   @override
   Widget build(BuildContext context) {
+    _connect();
     return WillPopScope(
       onWillPop: () async {
         _disconnect();
@@ -67,44 +88,26 @@ class _DeviceDetailState extends State<_DeviceDetail> {
       },
       child: Scaffold(
         appBar: AppBar(title: Text(widget.device.name)),
-        body: StreamBuilder<ConnectionStateUpdate>(
-          stream: widget.connector.state,
+        body: StreamBuilder<BleDeviceConnectorState>(
+          stream: widget.connector.connectionState,
           builder: (context, snapshot) {
-            final ConnectionStateUpdate state = snapshot.data ??
-                const ConnectionStateUpdate(
-                  deviceId: '',
-                  connectionState: DeviceConnectionState.disconnected,
-                  failure: null,
-                );
-            if (state.connectionState != DeviceConnectionState.connected) {
+            final BleDeviceConnectorState connState =
+                snapshot.data ??
+                BleDeviceConnectorState(connected: false, deviceId: "");
+            if (!connState.connected) {
               return const Center(child: Text("Not Connected"));
             }
-            return const Text('Sending');
+            return StreamBuilder<BleDeviceInteractorState>(
+              stream: widget.interactor.state,
+              builder: (_, snapshot) {
+                BleDeviceInteractorState state =
+                    snapshot.data ?? BleDeviceInteractorNotReaady();
+                return Text('Sending');
+              },
+            );
           },
         ),
       ),
     );
-  }
-
-  void _connect() {
-    _connectionSubscription = widget.connector.state.listen((state) {
-      if (state.connectionState != DeviceConnectionState.connected) return;
-      widget.interactor.discoverServices(state.deviceId).then((services) {
-        final characteristic = QualifiedCharacteristic(
-            characteristicId: Uuid.parse('1A2B'),
-            serviceId: Uuid.parse('999A'),
-            deviceId: state.deviceId);
-        widget.interactor
-            .writeCharacterisiticWithResponse(characteristic, widget.data.toList(growable: false));
-      });
-    });
-
-    widget.connector.connect(widget.device.id);
-  }
-
-  void _disconnect() {
-    _connectionSubscription?.cancel();
-    _connectionSubscription = null;
-    widget.connector.disconnect(widget.device.id);
   }
 }

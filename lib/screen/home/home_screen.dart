@@ -1,4 +1,3 @@
-import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:cropperx/cropperx.dart';
@@ -6,8 +5,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:image_to_coreink/screen/device_list_screen.dart';
+
 import 'package:image_to_coreink/screen/home/home_model.dart';
-import 'package:image_to_coreink/widget/image_preview.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -27,9 +26,8 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-        appBar: AppBar(actions: [
-          IconButton(onPressed: _transmitData, icon: const Icon(Icons.check))
-        ]),
+        appBar:
+            AppBar(actions: [IconButton(onPressed: _transmitData, icon: const Icon(Icons.check))]),
         bottomNavigationBar: SizedBox(
           height: 80.0,
           child: Row(
@@ -62,7 +60,7 @@ class _HomeScreenState extends State<HomeScreen> {
               if (state.status == HomeStatus.didPickImage) {
                 Future.delayed(
                   const Duration(milliseconds: 500),
-                  () async => await _updatePreview(),
+                  _updatePreview,
                 );
               }
             },
@@ -77,11 +75,12 @@ class _HomeScreenState extends State<HomeScreen> {
                 );
               }
 
-              final preview = ImagePreview(
-                padding: const EdgeInsets.all(4.0),
-                imageSize: 200.0,
-                isLoading: state.status == HomeStatus.processing,
-                image: Image.memory(state.resultAsPng),
+              final preview = Preview(
+                image: Image.memory(
+                  state.resultAsPng,
+                  width: 200.0,
+                  height: 200.0,
+                ),
               );
 
               return Stack(
@@ -117,26 +116,39 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   void _pickImage() async {
-    final file = await _imagePicker.pickImage(
-      source: ImageSource.gallery,
-      imageQuality: 80,
-    );
+    final file = await _imagePicker.pickImage(source: ImageSource.gallery, imageQuality: 50);
     model.loadImageFile(file);
   }
 
-  Future<void> _updatePreview() async {
+  void _updatePreview() async {
     final cropped = await Cropper.crop(cropperKey: _cropperKey);
-    await model.prepareImageToCoreInk(image: cropped);
+    model.prepareImageToCoreInk(image: cropped);
   }
 
   void _transmitData() {
     final data = model.state.result?.getBytes();
     if (data == null) return;
-    final base64String = base64.encode(data);
-    final base64Data = Uint8List.fromList(base64String.codeUnits);
     Navigator.push<void>(
       context,
-      MaterialPageRoute(builder: (_) => DeviceListScreen(data: base64Data)),
+      MaterialPageRoute(builder: (_) => DeviceListScreen(data: data)),
+    );
+  }
+}
+
+class Preview extends StatelessWidget {
+  const Preview({
+    Key? key,
+    required this.image,
+  }) : super(key: key);
+
+  final Image image;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(8.0),
+      decoration: const BoxDecoration(color: Colors.white),
+      child: image,
     );
   }
 }

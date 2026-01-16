@@ -2,38 +2,26 @@ PODS:
   - file_selector_macos (0.0.1):
     - FlutterMacOS
   - FlutterMacOS (1.0.0)
-  - Protobuf (3.29.5)
-  - reactive_ble_mobile (0.0.1):
-    - Flutter
+  - quick_blue_macos (0.0.1):
     - FlutterMacOS
-    - Protobuf (~> 3.5)
-    - SwiftProtobuf (~> 1.0)
-  - SwiftProtobuf (1.33.3)
 
 DEPENDENCIES:
   - file_selector_macos (from `Flutter/ephemeral/.symlinks/plugins/file_selector_macos/macos`)
   - FlutterMacOS (from `Flutter/ephemeral`)
-  - reactive_ble_mobile (from `Flutter/ephemeral/.symlinks/plugins/reactive_ble_mobile/darwin`)
-
-SPEC REPOS:
-  trunk:
-    - Protobuf
-    - SwiftProtobuf
+  - quick_blue_macos (from `Flutter/ephemeral/.symlinks/plugins/quick_blue_macos/macos`)
 
 EXTERNAL SOURCES:
   file_selector_macos:
     :path: Flutter/ephemeral/.symlinks/plugins/file_selector_macos/macos
   FlutterMacOS:
     :path: Flutter/ephemeral
-  reactive_ble_mobile:
-    :path: Flutter/ephemeral/.symlinks/plugins/reactive_ble_mobile/darwin
+  quick_blue_macos:
+    :path: Flutter/ephemeral/.symlinks/plugins/quick_blue_macos/macos
 
 SPEC CHECKSUMS:
-  file_selector_macos: cc3858c981fe6889f364731200d6232dac1d812d
+  file_selector_macos: 3e56eaea051180007b900eacb006686fd54da150
   FlutterMacOS: d0db08ddef1a9af05a5ec4b724367152bb0500b1
-  Protobuf: 164aea2ae380c3951abdc3e195220c01d17400e0
-  reactive_ble_mobile: 856183aeda09f2a676bbaecbea8915c3cb1d33df
-  SwiftProtobuf: e1b437c8e31a4c5577b643249a0bb62ed4f02153
+  quick_blue_macos: b7808bfaa3524fbf1edbba0d8b080908299c3541
 
 PODFILE CHECKSUM: 0d3963a09fc94f580682bd88480486da345dc3f0
 

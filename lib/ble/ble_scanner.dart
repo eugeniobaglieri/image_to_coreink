@@ -1,73 +1,59 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter_reactive_ble/flutter_reactive_ble.dart';
+import 'package:quick_blue/quick_blue.dart';
 
-import 'reactive_state.dart';
+class BleScanner {
+  final List<BlueScanResult> _discoveredDevices = [];
+  final StreamController<BleScannerState> _streamController = StreamController.broadcast();
+  StreamSubscription<BlueScanResult>? _subscription;
 
-class BleScanner implements ReactiveState<BleScannerState> {
-  BleScanner({
-    required FlutterReactiveBle ble,
-    required Function(String message) logMessage,
-  })  : _ble = ble,
-        _logMessage = logMessage;
+  Stream<BleScannerState> get state => _streamController.stream;
 
-  final FlutterReactiveBle _ble;
-  final void Function(String message) _logMessage;
-  final StreamController<BleScannerState> _stateStreamController = StreamController.broadcast();
-
-  final _devices = <DiscoveredDevice>[];
-
-  @override
-  Stream<BleScannerState> get state => _stateStreamController.stream;
-
-  void startScan(List<Uuid> serviceIds) {
-    _logMessage('Start ble discovery');
-    _devices.clear();
+  Future<void> startScan() {
     _subscription?.cancel();
-    _subscription = _ble.scanForDevices(withServices: serviceIds).listen((device) {
-      final knownDeviceIndex = _devices.indexWhere((d) => d.id == device.id);
-      if (knownDeviceIndex >= 0) {
-        _devices[knownDeviceIndex] = device;
-      } else {
-        _devices.add(device);
-      }
-      _pushState();
-    }, onError: (Object e) => _logMessage('Device scan fails with error: $e'));
-    _pushState();
-  }
-
-  void _pushState() {
-    _stateStreamController.add(
-      BleScannerState(
-        discoveredDevices: _devices,
-        scanIsInProgress: _subscription != null,
-      ),
+    _subscription = QuickBlue.scanResultStream.listen((result) {
+      if (result.name.isEmpty) return;
+      _discoveredDevices.removeWhere((element) => element.deviceId == result.deviceId);
+      _discoveredDevices.add(result);
+      _discoveredDevices.sort(((a, b) => a.name.compareTo(b.name)));
+      _pushState(BleScannerState(scanInProgress: true, discoveredDevices: _discoveredDevices));
+    });
+    _discoveredDevices.clear();
+    return Future(() {
+      _pushState(const BleScannerState(scanInProgress: true));
+      QuickBlue.startScan();
+    }).then(
+      (_) => Future.delayed(const Duration(seconds: 4), () {
+        QuickBlue.stopScan();
+        _pushState(BleScannerState(discoveredDevices: _discoveredDevices));
+      }),
     );
   }
 
-  Future<void> stopScan() async {
-    _logMessage('Stop ble discovery');
-
-    await _subscription?.cancel();
-    _subscription = null;
-    _pushState();
+  void stopScan() {
+    _subscription?.cancel();
+    QuickBlue.stopScan();
+    _pushState(BleScannerState(discoveredDevices: _discoveredDevices));
   }
 
-  Future<void> dispose() async {
-    await _stateStreamController.close();
+  void dispose() {
+    _discoveredDevices.clear();
+    _streamController.close();
   }
 
-  StreamSubscription? _subscription;
+  void _pushState(BleScannerState state) {
+    _streamController.add(state);
+  }
 }
 
 @immutable
 class BleScannerState {
   const BleScannerState({
-    required this.discoveredDevices,
-    required this.scanIsInProgress,
+    this.scanInProgress = false,
+    this.discoveredDevices = const [],
   });
 
-  final List<DiscoveredDevice> discoveredDevices;
-  final bool scanIsInProgress;
+  final List<BlueScanResult> discoveredDevices;
+  final bool scanInProgress;
 }
